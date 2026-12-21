@@ -1,0 +1,66 @@
+.jobLayout{display:grid;grid-template-columns:clamp(295px,27vw,410px) minmax(0,1fr);gap:var(--gap);align-items:start;overflow-wrap:anywhere}
+#jobQueue{overflow:hidden}
+#jobCapacity{padding:0 21px 15px}
+#jobError{margin:0 0 16px}
+#jobService{margin:0 0 16px;overflow-wrap:anywhere}
+#jobList{max-height:44vh;overflow:auto;border-top:1px solid var(--edge)}
+.jobEntry{display:grid;text-align:left;gap:7px;justify-content:stretch;width:100%;background:transparent;border-radius:0;border:0;padding:14px 20px}
+.jobEntry+.jobEntry{border-top:1px solid var(--edge)}
+.jobEntry:focus-visible{outline-offset:-3px}
+.jobEntry strong{font-weight:550;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.jobEntry[aria-pressed=true]{box-shadow:inset 3px 0 var(--lilac)}
+#jobTools{grid-column:1}
+.jobTool{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;gap:12px;font-size:14px;border-top:1px solid var(--edge)}
+.jobTool button{padding:6px 9px;font-size:13px}
+.jobTool button svg{width:14px}
+#jobDetail{grid-column:2;grid-row:1/span 2;overflow:hidden;font-size:14px}
+.jobStart{text-align:center;padding:clamp(20px,4vw,60px) 20px;background:radial-gradient(ellipse at top,#302949,transparent 70%)}
+.jobStart h2{font-size:clamp(20px,1.7vw,25px)}
+.jobStart p{max-width:480px;margin:10px auto 28px;line-height:1.6}
+.jobFlow{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;max-width:640px;margin:auto}
+.phase{display:grid;place-items:center;gap:12px;padding:17px 5px;background:#16192a;border-radius:12px;border:1px solid #383950}
+.phase strong{font-size:13px;font-weight:550}
+.phase svg{width:25px;height:25px;color:var(--lilac)}
+.phase:nth-child(even) svg{color:var(--mint)}
+.jobOverview{display:grid;gap:9px;padding:19px 22px;border-bottom:1px solid var(--edge);background:linear-gradient(120deg,#24243c,#191c2d)}
+.jobOverview .row,.taskStep .row{flex-wrap:wrap;gap:8px}
+.jobBrief,.evidence{white-space:pre-wrap;line-height:1.55;color:#cbd3ea}
+.taskStep{position:relative;display:flex;gap:15px;padding:20px 22px}
+.taskStep:not(:last-child):before{content:'';position:absolute;top:49px;bottom:-19px;left:36px;width:1px;background:#424763}
+.stepNumber{flex:none;display:grid;place-items:center;width:29px;height:29px;background:#2a2d49;border-radius:50%;font:600 13px var(--mono)}
+.step{display:grid;flex:1;min-width:0;gap:7px}
+.stepTitle{color:var(--text);font-weight:550}
+.evidence{background:#121523;border-radius:9px;padding:11px 13px}
+.jobFile{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--lilac)}
+#jobDialog .actions,#jobCancel .actions{justify-content:flex-end}
+#jobForm .row{flex-direction:row}
+#jobForm textarea{background:#111422;min-height:115px}
+#jobForm .designer{min-width:0;padding:12px;border:1px solid var(--edge);border-radius:10px}
+#jobForm .designer:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#jobForm .designer legend{padding:0 6px;color:var(--lilac);font-weight:600;font-size:14px}
+#jobForm .designer label{min-width:0;font-size:13px}
+#jobForm .designer input,#jobForm .designer select{width:100%}
+#spriteColor{height:38px;cursor:pointer;padding:3px}
+#spritePreview{grid-row:1/4;align-self:center;width:100%;image-rendering:pixelated;background:repeating-conic-gradient(#171c2c 0 25%,#23273a 0 50%) 0 0/24px 24px;border-radius:8px}
+#wavePreview{grid-column:1/-1;width:100%;background:#111422;border-radius:6px}
+#previewSound{grid-column:1/-1}
+#jobNative{flex:none;accent-color:var(--mint)}
+#jobCancel p{margin:14px 0 20px}
+#submitError:empty{display:none}
+@media(max-width:890px){
+  .jobLayout{grid-template-columns:minmax(0,1fr)}
+  #jobDetail{grid-row:auto;grid-column:1}
+  #jobList{max-height:32vh}
+  .jobOverview,.jobTool{padding:15px}
+  .taskStep{padding-inline:14px;gap:9px}
+  .taskStep:not(:last-child):before{left:28px}
+}
+@media(max-width:625px){
+  nav a svg{display:none}
+  .jobFlow{grid-template-columns:repeat(2,1fr)}
+  #jobs .heading button{font-size:13px;padding-inline:9px}
+}
+@media(max-width:385px){
+  nav{overflow-x:auto;gap:14px;justify-content:flex-start}
+  nav a{flex:none}
+}

@@ -53,7 +53,10 @@ async function check(cwd,dashboard=false){
     return result('latest','Fast-forwarded '+previous.slice(0,10)+' to '+head.slice(0,10)+'. Read the updated files before working.')
   }catch{return result(remote?'outdated':head?'offline':'paused',failure)}
 }
-async function sync(cwd){return (await check(cwd)).message}
+async function sync(cwd){
+  if(process.env.STUDIO_HQ_WORKER==='1')return 'Studio HQ assignment. Using the scheduler checkout without a separate sync.'
+  return (await check(cwd)).message
+}
 
 if(require.main===module){
   if(!process.stdin.isTTY)process.stdin.resume()

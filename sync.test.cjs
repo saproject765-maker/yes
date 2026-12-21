@@ -83,13 +83,47 @@ test('dashboard refuses to auto-run builds from a different repository',async t=
   assert.equal(git(local,'rev-parse','HEAD'),head)
 })
 
+test('Studio HQ workers skip the prompt Git sync',async t=>{
+  const {local,origin,commit,git}=fixture(t)
+  const head=git(local,'rev-parse','HEAD')
+  commit(origin,'shared.txt','incoming')
+  const hook=path.join(local,'.codex','sync.cjs')
+  fs.mkdirSync(path.dirname(hook))
+  fs.copyFileSync(path.join(__dirname,'.codex','sync.cjs'),hook)
+  const message=execFileSync(process.execPath,[hook],{cwd:local,env:{...process.env,STUDIO_HQ_WORKER:'1'},encoding:'utf8'})
+  assert.match(message,/Studio HQ assignment/)
+  assert.equal(git(local,'rev-parse','HEAD'),head)
+  assert.equal(git(local,'rev-parse','origin/main'),head)
+})
+
 test('automatic updates keep the port and last good build through a bad release',async t=>{
   const {local,origin,commit}=fixture(t)
   fs.mkdirSync(path.join(local,'.codex'))
   for(const file of ['updates.cjs','.codex/sync.cjs','server.cjs','project.cjs','requests.cjs','sessions.cjs','seating.cjs'])
     fs.copyFileSync(path.join(__dirname,file),path.join(local,file))
-  for(const file of ['forms.css','studio.css','floor.js','art.js','request-view.js'])
+  for(const file of ['forms.css','studio.css','floor.js','art.js','request-view.js','jobs.css','jobs.js','asset-design.js'])
     fs.writeFileSync(path.join(local,file),'')
+  fs.writeFileSync(path.join(local,'worker.cjs'),'exports.findCodex=()=>false')
+  // A shared spy survives module cache invalidation across hot reloads.
+  fs.writeFileSync(path.join(local,'integrations.cjs'),'exports.tools=()=>[]')
+  fs.writeFileSync(path.join(local,'orchestrator.cjs'),`
+    const state=require('./.codex/spy.cjs')
+    exports.orchestrator=()=>{
+      let live=false
+      return {
+        start(){
+          live=true;state.starts++;state.active++;state.max=Math.max(state.max,state.active)
+          if(state.reject){state.reject=false;throw Error('Activation failed')}
+        },
+        stop(){if(live)state.active--;live=false},
+        busy(){return state.busy},
+        snapshot(){return {jobs:[]}}
+      }
+    }
+  `)
+  const spy=path.join(local,'.codex','spy.cjs')
+  fs.writeFileSync(spy,'module.exports={busy:true,starts:0,active:0,max:0}')
+  const state=require(spy)
   fs.writeFileSync(path.join(local,'index.html'),'<html data-build="">Old page</html>')
   // Isolate the fixture from real session logs and the CLI.
   const entry=path.join(local,'server.cjs')
@@ -107,6 +141,9 @@ test('automatic updates keep the port and last good build through a bad release'
     }
     assert.fail('Expected build '+number+' to be '+state)
   }
+  await until('paused',1)
+  assert.equal(state.active,1)
+  state.busy=false
   await until('latest',1)
   commit(origin,'shared.txt','second')
   const next=await until('latest',2)
@@ -117,4 +154,14 @@ test('automatic updates keep the port and last good build through a bad release'
   commit(origin,'studio.js','const fixed=true')
   await until('latest',4)
   assert.equal(await (await fetch(url+'/studio.js')).text(),'const fixed=true')
+  assert.equal(state.starts,3)
+  assert.equal(state.max,1)
+  assert.equal(state.active,1)
+  state.reject=true
+  commit(origin,'shared.txt','third')
+  await until('outdated',4)
+  assert.equal(state.active,1)
+  assert.equal(state.starts,5)
+  await until('latest',5)
+  assert.equal(state.max,1)
 })

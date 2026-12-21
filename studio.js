@@ -380,7 +380,7 @@ $('queueForm').onsubmit=async e=>{
 }
 function route(){
   const hash=location.hash.slice(1)
-  localView=['workers','requests','activity','insights','files'].includes(hash)?hash:'office'
+  localView=['jobs','workers','requests','activity','insights','files'].includes(hash)?hash:'office'
   for(const el of document.querySelectorAll('.view'))el.hidden=el.id!==localView
   for(const el of document.querySelectorAll('nav a')){
     if(el.hash==='#'+localView)el.setAttribute('aria-current','page')
@@ -392,6 +392,7 @@ function route(){
 }
 function render(){
   if(localView==='office')drawFloor()
+  if(localView==='jobs')drawJobs()
   if(localView==='workers')drawRoster()
   if(localView==='insights')drawMetrics()
   if(localView==='activity'&&!historyPage)drawHistory()

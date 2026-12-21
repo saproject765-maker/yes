@@ -241,7 +241,8 @@ function panel(host,a,full,list=[],order=[]){
     host.append(topCard,strip,box('panelBody'))
     if(full){
       const footer=box('panelFoot',officeSelect(a))
-      if(snapshot.queue&&!a.worker)footer.append(button('Queue follow-up',()=>compose(a),'primary','update'))
+      if(a.managed)footer.append(button('View jobs',()=>{exitDetails();location.hash='jobs'},'primary','layers'))
+      else if(snapshot.queue&&!a.worker)footer.append(button('Queue follow-up',()=>compose(a),'primary','update'))
       host.append(footer)
     }
   }

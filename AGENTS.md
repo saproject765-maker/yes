@@ -22,6 +22,33 @@ and coordinate the rest.
 An agent spawned by the Lead is a **worker**, even when it inherits the
 entire chat. Follow the worker instructions below. Never spawn descendants.
 
+## Studio HQ jobs
+
+For an independent Codex process started by Studio HQ with
+`STUDIO_HQ_WORKER=1` and a `Studio HQ assignment` prompt, the scheduler
+owns dispatch, dependencies, retries and checkout coordination. The
+interactive Lead workflow and per-prompt Git sync below do not apply to
+these processes. A planning assignment is management only. Every other
+scheduled process is a worker, even when it starts in a top-level thread.
+Follow its assigned scope, preserve concurrent changes and report the
+requested structured result. Never spawn other agents, sync, change Git
+state, publish, install software, approve permissions or contact others.
+Report blockers to the scheduler.
+
+Interactive Codex requests use the Lead workflow below. Jobs are submitted
+explicitly in Studio HQ. Never use recorded chat, activity or a dashboard
+refresh as a source of new assignments. Check existing jobs before assigning
+overlapping work in the same project.
+
+When the user explicitly asks in chat to queue a persistent Studio HQ job,
+assign one worker to submit it through the local Jobs API described in
+[README.md](README.md#queue-from-chat). Use only the requested brief and an
+already registered trusted project. Verify the project ID and check for an
+existing matching job first. Return the confirmed job ID and state. If the
+response is uncertain, inspect the queue before retrying. Do not also launch
+interactive implementation workers for the same work, register a new project
+without authorization or guess an ambiguous destination.
+
 ## Lead sync
 
 Before working on each user message, check for a fresh `Agent Dashboard Git sync`

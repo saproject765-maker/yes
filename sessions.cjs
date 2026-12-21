@@ -88,6 +88,15 @@ function consume(a,row){
     log('error',reason)
   }
   function message(text,user,final=false){
+    // The queue may have pruned this run, or the log can arrive before the
+    // scheduler records its thread ID. Never publish a worker's control prompt.
+    if(user&&String(text).startsWith('Studio HQ assignment. You are a scheduled worker.')){
+      a.managed=true
+      a.worker=!String(text).includes('\nYou are the management-only Lead.')
+      a.name=a.worker?'Worker':'Lead'
+      text='Studio HQ assignment'
+    }
+    if(a.managed&&!user)return
     const s=excerpt(text,240)
     if(!s||s.startsWith('::browser-complete')||s.startsWith('<'))return
     if(!a.turn)start(p.turn_id)

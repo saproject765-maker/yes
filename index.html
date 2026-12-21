@@ -3,16 +3,17 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ba6a6aHQ · Studio floor</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="/forms.css"><link rel="stylesheet" href="/studio.css">
+<link rel="stylesheet" href="/forms.css"><link rel="stylesheet" href="/studio.css"><link rel="stylesheet" href="/jobs.css">
 <script defer src="/art.js"></script><script defer src="/studio.js"></script>
-<script defer src="/request-view.js"></script><script defer src="/floor.js"></script>
+<script defer src="/request-view.js"></script><script defer src="/asset-design.js"></script>
+<script defer src="/jobs.js"></script><script defer src="/floor.js"></script>
 </head><body>
 <header><div class="bar">
 <a class="brand" href="#office" aria-label="Studio home">
 <svg viewBox="0 0 32 32" aria-hidden="true" class="logo" shape-rendering="crispEdges"><path fill="#9273ef" d="M4 6h24v2h2v16h-2v2h-7v2h4v2H7v-2h4v-2H4v-2H2V8h2z"/><path fill="#d1c3ff" d="M4 4h24v2h2v16h-2v2H4v-2H2V6h2z"/><path fill="#221d43" d="M6 8h20v12H6z"/><path fill="#65efbc" d="M10 11h3v4h-3zm9 0h3v4h-3zm-6 5h6v2h-6z"/><path fill="#78dfc4" d="M25 0h2v2h2v2h-2v2h-2V4h-2V2h2z"/></svg>
 <span id="projectName">ba6a6aHQ</span></a>
 <select id="projects" hidden aria-label="Switch project"></select>
-<nav aria-label="Studio"><a href="#office" data-icon="floor">Office</a><a href="#workers" data-icon="agents">Agents</a><a href="#activity" data-icon="pulse">Activity</a><a href="#requests" data-icon="inbox">Requests<b id="waiting" hidden></b></a><a href="#insights" data-icon="chart">Insights</a></nav>
+<nav aria-label="Studio"><a href="#office" data-icon="floor">Office</a><a href="#jobs" data-icon="layers">Jobs</a><a href="#workers" data-icon="agents">Agents</a><a href="#activity" data-icon="pulse">Activity</a><a href="#requests" data-icon="inbox">Requests<b id="waiting" hidden></b></a><a href="#insights" data-icon="chart">Insights</a></nav>
 <button id="build" class="build" data-state="checking" aria-haspopup="dialog">Build (checking)</button>
 <div class="connection"><span id="live" role="status">Connecting</span><time id="time"></time><button id="alerts" class="icon" aria-label="Notifications" title="Notifications" data-icon="bell"></button><button id="settings" class="icon" aria-label="Studio settings" title="Studio settings" data-icon="settings"></button></div>
 </div></header>
@@ -38,6 +39,71 @@
 <div id="lower"><article><div class="row sectionTitle"><h2 data-icon="pulse">Recent activity</h2><a href="#activity">View all ↗</a></div><div id="recent"></div></article>
 <article><div class="row sectionTitle"><h2 data-icon="branch">Workspace</h2><a href="#files">View changes ↗</a></div><div id="workspace"></div></article></div>
 </section>
+<section id="jobs" class="view" hidden>
+  <div class="heading row">
+    <div class="actions"><h1>Jobs</h1><span class="state" id="queueState" role="status"></span></div>
+    <div class="actions"><button id="queueSwitch">Pause queue</button><button id="newJob" class="primary" data-icon="plus">New job</button></div>
+  </div>
+  <p id="jobError" class="notice" role="alert" hidden></p>
+  <p id="jobService" class="hint"></p>
+  <div class="jobLayout">
+    <article id="jobQueue">
+      <div class="sectionTitle"><h2 data-icon="layers">Project queue</h2><small id="jobCount"></small></div>
+      <p id="jobCapacity" class="hint"></p>
+      <div id="jobList"></div>
+    </article>
+    <article id="jobDetail" aria-label="Job details"></article>
+    <article id="jobTools">
+      <div class="sectionTitle"><h2 data-icon="tool">Local tools</h2></div>
+      <div id="toolList"></div>
+    </article>
+  </div>
+  <p class="note">The queue is saved on this computer. It runs while Studio HQ is online, even after you close this tab. Pausing lets active tasks finish.</p>
+</section>
+<dialog id="jobDialog" aria-labelledby="jobHeading">
+  <form id="jobForm">
+    <div class="row"><h2 id="jobHeading">New job</h2><button class="icon" data-close data-icon="close" type="button" aria-label="Close new job"></button></div>
+    <p id="jobProject" class="hint"></p>
+    <label>Job type<select id="jobKind"></select></label>
+    <label id="briefField">Development brief<textarea id="jobBrief" maxlength="32000" rows="6" placeholder="Describe the change, what to preserve and how to verify it."></textarea></label>
+    <label id="outputField" hidden>Output name (optional)<input id="jobOutput" maxlength="64" pattern="[A-Za-z0-9_\-]{1,64}" placeholder="Letters, numbers, _ or -"></label>
+    <label id="presetField" hidden>Preset<select id="jobPreset"></select></label>
+    <fieldset id="artDesign" class="designer" hidden disabled>
+      <legend>Sprite designer</legend>
+      <canvas id="spritePreview" width="32" height="32" aria-label="Sprite preview"></canvas>
+      <label>Shape<select id="spriteShape">
+        <option value="star">Star</option><option value="shield">Shield</option><option value="moon">Moon</option>
+        <option value="gem">Gem</option><option value="coin">Coin</option><option value="heart">Heart</option>
+      </select></label>
+      <label>Size (px)<select id="spriteSize"><option>32</option><option>64</option><option selected>128</option><option>256</option><option>512</option></select></label>
+      <label>Color<input id="spriteColor" type="color" value="#45dfb9"></label>
+    </fieldset>
+    <fieldset id="soundDesign" class="designer" hidden disabled>
+      <legend>Sound designer</legend>
+      <canvas id="wavePreview" width="640" height="80" aria-label="Sound waveform"></canvas>
+      <label>Waveform<select id="waveShape">
+        <option value="sine">Sine</option><option value="square">Square</option><option value="triangle">Triangle</option>
+        <option value="saw">Sawtooth</option><option value="noise">Filtered noise</option>
+      </select></label>
+      <label>Length (ms)<input id="durationMs" type="number" required min="50" max="3000" value="420"></label>
+      <label>Start (Hz)<input id="startHz" type="number" required min="20" max="5000" value="320"></label>
+      <label>End (Hz)<input id="endHz" type="number" required min="20" max="5000" value="1120"></label>
+      <label>Attack (ms)<input id="attackMs" type="number" required min="0" max="3000" value="8"></label>
+      <label>Release (ms)<input id="releaseMs" type="number" required min="0" max="3000" value="170"></label>
+      <button type="button" id="previewSound">Play preview</button>
+    </fieldset>
+    <label id="inputField" hidden>Project path (optional)<input id="jobInput" maxlength="240"></label>
+    <label id="nativeField" class="check" hidden><input id="jobNative" type="checkbox">Open trusted project in editor for validation (can run project code)</label>
+    <p id="jobHint" class="hint"></p>
+    <p id="submitError" role="alert" class="danger"></p>
+    <div class="actions"><button type="button" data-close>Cancel</button><button type="submit" class="primary" id="runJob" data-icon="play">Run job</button></div>
+  </form>
+</dialog>
+<dialog id="jobCancel" aria-labelledby="cancelHeading">
+  <h2 id="cancelHeading">Cancel this job?</h2>
+  <p>Running tasks will be interrupted. Changes already made will stay in the project. A cancelled job cannot resume.</p>
+  <div class="actions"><button data-close autofocus>Keep job</button><button class="deny" id="confirmCancel">Cancel job</button></div>
+</dialog>
 <section id="workers" class="view" hidden>
 <div class="heading row"><h1>Agents</h1><button id="tree" data-icon="tree" aria-pressed="true">Hierarchy</button></div>
 <div class="tools filters"><input type="search" id="query" aria-label="Search agents" placeholder="Search names, roles or tasks">

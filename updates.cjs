@@ -29,7 +29,12 @@ async function serve(roots,{fetchBuild=check,loadApp=load,interval=60000}={}){
 
   async function refresh(){
     if(checking||closed)return
+    if(active.busy?.()){
+      status={...status,state:'paused',message:'Git checks resume when the job queue is idle.'}
+      return
+    }
     checking=true
+    active.setUpdating?.(true)
     let candidate
     try{
       const {state,message,remote,head}=await fetchBuild(dir,true)
@@ -42,21 +47,32 @@ async function serve(roots,{fetchBuild=check,loadApp=load,interval=60000}={}){
       if(next.head!==remote)throw Error('Checkout changed')
       candidate=loadApp(roots,build)
       await probe(candidate)
-      if(closed||(await revision(dir)).head!==next.head)throw Error('Checkout changed')
+      if(closed||(await revision(dir)).head!==next.head||active.busy?.())throw Error('Checkout changed')
       const old=active
+      // Keep the previous index alive until the new queue has actually started.
+      old.deactivate?.()
+      try{candidate.start?.()}
+      catch(error){
+        candidate.stop()
+        candidate=null
+        old.start?.()
+        throw error
+      }
       active=candidate
       candidate=null
+      old.stop()
       running=next
       status={state:'latest',message:'Updated automatically.',remote,checked:Date.now()}
-      old.stop()
     }catch{
       status={...status,state:'outdated',message:'Update could not be verified. Keeping the running build and retrying automatically.'}
     }finally{
       candidate?.stop()
+      active.setUpdating?.(false)
       checking=false
     }
   }
   server.once('listening',()=>{
+    active.start?.()
     refresh()
     timer=setInterval(refresh,interval)
     timer.unref()
@@ -75,6 +91,15 @@ async function launch(roots,port,findPort){
         function ready(){server.off('error',failed);resolve()}
         server.once('error',failed).once('listening',ready).listen(port,'127.0.0.1')
       })
+      if(process.env.STUDIO_HQ_SUPERVISED==='1'&&process.send){
+        // The parent owns this server. Losing IPC also covers a supervisor crash.
+        process.once('disconnect',()=>{
+          server.close()
+          server.closeAllConnections()
+        })
+        if(process.connected)process.send('ready')
+        else server.close()
+      }
       return 'http://127.0.0.1:'+server.address().port+'/'
     }catch(error){
       if(!findPort||error.code!=='EADDRINUSE'||attempt>=10||port>=65535)throw error
