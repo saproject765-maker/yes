@@ -63,10 +63,15 @@ function smallButton(name,title,fn){return control(button('',fn,'icon'),name,tit
 document.querySelectorAll('[data-icon]').forEach(el=>el.prepend(icon(el.dataset.icon)))
 document.querySelectorAll('[data-close]').forEach(el=>el.onclick=()=>el.closest('dialog').close())
 const routeProject=new URLSearchParams(location.search).get('project')||''
-let data=[],current=[],settings,health={},git={},snapshot,connected=false,lastSync=0,localView='office',tree=false
+let data=[],current=[],settings,health={},git={},snapshot,connected=false,lastSync=0,localView='office',tree=true
 let toastTimer,pollTimer,inFlight=false,again=false,alertKeys,historyPage=0,historyBefore='',historyVersion=0
 const byId=id=>data.find(a=>a.id===id)
 const display=a=>a.name+(data.some(b=>b!==a&&b.name===a.name)?' · '+a.id.slice(0,5):'')
+function roleLabel(a){
+  if(!a.worker)return 'Management only'
+  const role=a.role?.replace(/[_-]+/g,' ')
+  return !role||role.toLowerCase()===a.turn?.task?.toLowerCase()?'Worker':role
+}
 const officeOf=a=>settings.seats[a.id]??a.office??(a.worker?11:0)
 const status=a=>!connected?'Offline':a.archived?'Archived':a.state
 const alertState=a=>['Error','Quiet','Stopped'].includes(a.state)
@@ -180,9 +185,9 @@ function drawRoster(){
     const link=button('',()=>inspect(a.id),'agentLink')
     link.dataset.agent=a.id
     const parent=byId(a.parent)
-    const role=a.role||(a.worker?'Worker':'Lead session')
-    link.append(avatar(a),box('who',node('strong',display(a)),node('span',role+(a.parent?' · '+(parent?display(parent):'Parent unavailable'):''))))
-    const line=box('rosterRow',link,box('task',node('span',a.turn?.task||'Task unavailable'),node('small',when(a.time)+' · '+a.turnCount+' turns'+(a.archived?' · Last state '+a.state:''))),badge(a),officeSelect(a))
+    const role=a.parent?(parent?'Reports to '+display(parent):'Parent unavailable'):roleLabel(a)
+    link.append(avatar(a),box('who',node('strong',display(a)),node('span',role)))
+    const line=box('rosterRow',link,box('task',node('span',a.turn?.task||(settings.hideText?'Task hidden':'Task unavailable')),node('small',when(a.time)+' · '+a.turnCount+(a.turnCount===1?' turn':' turns')+(a.archived?' · Last state '+a.state:''))),badge(a),officeSelect(a))
     line.style.setProperty('--depth',Math.min(level,6))
     host.append(line)
     if(tree)for(const child of rows.filter(b=>b.parent===a.id))append(child,level+1)

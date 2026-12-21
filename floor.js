@@ -152,7 +152,13 @@ function drawFloor(){
   }
   const order=settings.order.filter(n=>n!==11||forOffice(11).length||showPlans&&open[11])
   if(!order.includes(office))office=0
-  if(autoSelect)office=officeOf(current.find(a=>officeOf(a)!==-1&&a.state==='Working')||current.find(a=>officeOf(a)!==-1)||{id:'',worker:false})
+  if(autoSelect){
+    const active=current.find(a=>officeOf(a)!==-1&&a.state==='Working')||current.find(a=>officeOf(a)!==-1)
+    const lead=byId(active?.parent)
+    const selected=lead&&!lead.archived&&officeOf(lead)!==-1?lead:active
+    office=selected?officeOf(selected):0
+    chosen=selected?.id||''
+  }
   if($('map').dataset.order!==order.join()){
     $('map').dataset.order=order.join()
     rooms[0].wide=order.length===11
@@ -178,6 +184,17 @@ function inspect(id){
 function detail(){panel($('detailPanel'),byId(detailId),true)}
 function exitDetails(){if($('details').open)$('details').close()}
 const tabs=['Overview','Activity','Files','Requests','History']
+function delegation(children,lead,full){
+  const group=box('summary delegation',node('small','Delegated work · '+children.length))
+  for(const child of full?children:children.slice(0,3)){
+    const link=button('',()=>inspect(child.id),'row')
+    const task=child.turn?.task||(settings.hideText?'Task hidden':roleLabel(child))
+    link.append(box('who',node('strong',display(child)),node('span',task)),badge(child))
+    group.append(link)
+  }
+  if(!full&&children.length>3)group.append(button('View all workers',()=>inspect(lead.id),'link'))
+  return group
+}
 function panel(host,a,full,list=[],order=[]){
   const n=full&&a?officeOf(a):office
   const sig=JSON.stringify([n,a?.id,section,settings.version,list.map(x=>x.id).sort(),order,!!a,snapshot.seating.open[n]])
@@ -210,7 +227,7 @@ function panel(host,a,full,list=[],order=[]){
       picker.onchange=()=>choose(n,picker.value)
       top.append(picker)
     }
-    const topCard=box('agentHead',avatar(a),box('who',node('strong',display(a)),node('span',a.role||(a.worker?'Worker':'Lead agent'))),badge(a))
+    const topCard=box('agentHead',avatar(a),box('who',node('strong',display(a)),node('span',roleLabel(a))),badge(a))
     const strip=box('strip')
     for(const label of tabs){
       const b=button(label,()=>{
@@ -232,10 +249,12 @@ function panel(host,a,full,list=[],order=[]){
   const body=host.querySelector('.panelBody')
   host.querySelector('.state').replaceWith(badge(a))
   const related=requests.filter(r=>linked(a,r))
-  const version=JSON.stringify([a.time,a.state,a.usage,a.tests,a.operation,related,git.files?.length,connected])
+  const parent=byId(a.parent)
+  const children=section==='Overview'?(full?data:current).filter(b=>b.parent===a.id).sort(byStatus):[]
+  const team=children.map(b=>[b.id,status(b),b.turn?.task])
+  const version=JSON.stringify([a.time,a.state,a.usage,a.tests,a.operation,related,git.files?.length,connected,parent?.id,team])
   if(body.dataset.version===version)return
   body.dataset.version=version
-  const last=byId(a.parent)
   const turn=a.turn
   const open=turn&&!turn.end
   const restore=body.contains(document.activeElement)?document.activeElement.textContent:null
@@ -243,6 +262,8 @@ function panel(host,a,full,list=[],order=[]){
   if(section==='Overview'){
     const task=box('taskBox',node('small',open?'CURRENT TASK':'LAST TASK'),node('p',turn?.task||(settings.hideText?'Task hidden by privacy setting':'Task not reported')))
     body.append(task)
+    if(a.parent)body.append(parent?button('Managed by '+display(parent),()=>inspect(parent.id),'link','tree'):node('p','Parent unavailable'))
+    if(children.length)body.append(delegation(children,a,full))
     if(a.reason)body.append(node('p',a.reason,'danger'))
     const elapsed=turn?node('time',duration((turn.end||Date.now())-turn.start)):'—'
     if(open&&!a.archived&&a.state!=='Quiet'&&connected)elapsed.dataset.start=turn.start
@@ -252,13 +273,10 @@ function panel(host,a,full,list=[],order=[]){
     const log=a.events.find(e=>e.kind!=='result')
     const next=box('operation',icon('tool'),box('who',node('small',a.operation?'OPERATION':'LATEST EVENT'),node('strong',a.operation||log?.action||'No operation')))
     body.append(next)
-    if(turn?.update)body.append(box('summary',node('small',open?'LATEST UPDATE':'RESULT'),node('p',turn.update)))
+    if(turn?.update)body.append(box('summary',node('small',turn.result?'RESULT':'LATEST UPDATE'),node('p',turn.update)))
     if(full){
-      const children=data.filter(b=>b.parent===a.id)
       body.append(box('facts',pair('Start',when(turn?.start)),pair('Tools this turn',turn?.tools||0),pair('Session tokens',format(a.usage?.total)),pair('Turn errors',turn?.errors||0),pair('Model',a.model||'Unknown'),pair('Session ID',a.id.slice(0,10))))
       if(a.tests)body.append(pair('Last tests · '+when(a.tests.time),a.tests.passed+' passed · '+a.tests.failed+' failed'))
-      if(a.parent)body.append(last?button('Parent · '+display(last),()=>inspect(last.id),'link'):node('p','Parent unavailable'))
-      if(children.length)body.append(...children.map(b=>button('Worker · '+display(b),()=>inspect(b.id),'link')))
     }else body.append(button('View agent details',()=>inspect(a.id),'more','right'))
   }
   if(section==='Activity'){

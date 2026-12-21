@@ -18,6 +18,14 @@ While running, Studio HQ checks the dashboard repository on startup and every mi
 
 For an additional check before each Codex prompt, review the project's `UserPromptSubmit` hook under **Settings → Hooks** or use `/hooks` in the CLI. Each PC needs its own review. The hook syncs the current branch with its matching branch on origin. It discards the prompt. Project instructions cover sessions without a hook result. The dashboard's minute-by-minute checks operate independently.
 
+## Automatic delegation
+
+The [project instructions](AGENTS.md) make the root Codex agent the Lead. For each development request, the Lead automatically starts or reuses specialist workers, assigns ownership and checks the results. For example, a dashboard fix can go to `dashboard_programmer`, followed by verification from `qa_tester`. The Lead returns failed checks to the responsible worker. Routine status questions go directly to the Lead.
+
+This workflow applies to Codex sessions that load this project's instructions and have access to subagents. You can ask for changes in ordinary language. The Lead uses available worker slots, queues dependent work and reports any delegation blocker. It never takes over development when a worker is unavailable.
+
+The rule lives in this checkout. It leaves global Codex settings unchanged and requires an active Codex turn to run. Opening the dashboard, checking GitHub or reserving desks does not start workers. Use **Agents → Hierarchy** and **Activity** to follow sessions and their reported work.
+
 ## Automatic seating
 
 On startup, Studio HQ reads the local Codex concurrency limit for each project using `codex debug prompt-input`. It keeps only the total count. If the CLI cannot report a count, the dashboard checks the user and project Codex settings for `[agents]` and `max_concurrent_threads_per_session` or its legacy alias `max_threads`. These settings count workers, so the dashboard adds one Lead. If no limit is available it shows a single Lead seat. Restart after changing your Codex settings.
@@ -33,7 +41,7 @@ Use **Edit seating** to override the total for this PC and project, or clear it 
 - Activity supports search, event filters and turn history. History is rebuilt from retained local Codex session files. Deleting or moving the source logs removes that history on reindexing.
 - The inspector shows recognized session edits and test summaries. Workspace lists repository-wide changes and recent commits when Git is installed. Shell edits may lack attribution.
 - Insights uses reported token counters. For an optional estimate, set rates per million tokens for a named model. Sessions that changed models can have imprecise estimates. No billing information is retrieved.
-- Project decisions are records only. Handle actual permissions in Codex. Where the Codex CLI supports queueing, expand a lead and choose Queue follow-up to send an explicit message. A queued message may require resuming the session in Codex. No automatic approvals, agent launches or terminations occur.
+- Project decisions are records only. Handle actual permissions in Codex. Where the Codex CLI supports queueing, expand a lead and choose Queue follow-up to send an explicit message. A queued message may require resuming the session in Codex. Codex coordinates workers during a turn. The dashboard itself cannot approve permissions, launch workers or terminate them.
 
 ## Local data
 

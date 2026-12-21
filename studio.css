@@ -134,6 +134,8 @@ nav a[aria-current=page]:after{content:'';position:absolute;bottom:-1px;left:0;r
 .strip button[aria-pressed=true]{box-shadow:inset 0 -2px var(--mint);color:var(--mint)!important}
 .panelBody{padding:18px 20px;display:grid;gap:16px;overflow-wrap:anywhere;font-size:14px}
 .taskBox,.operation,.summary,.pair{display:grid;gap:6px;min-width:0}
+.delegation .row{padding:6px 10px;gap:6px}
+.delegation .who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .taskBox p{color:#f6f5ff;font-size:16px;font-weight:550;line-height:1.45}
 .facts,.statGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
 .facts{padding-block:14px;border-block:1px solid var(--edge)}

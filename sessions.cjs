@@ -28,20 +28,31 @@ function testCounts(i){
   const fail=out.match(/(?:^|\n).{0,5}fail\s+(\d+)/i)||out.match(/(\d+) failed/)
   if(pass||fail)return {passed:Number(pass?.[1]||0),failed:Number(fail?.[1]||0)}
 }
+function taskLabel(path){
+  const name=String(path||'').split('/').at(-1)
+  if(!/^[a-z0-9_-]+$/i.test(name))return ''
+  return excerpt(name,64).replace(/[_-]+/g,' ').replace(/^./,c=>c.toUpperCase()).replace(/\b(qa|ui|ux|npc)\b/gi,s=>s.toUpperCase())
+}
 function session(p,dir){
   const sub=p.source?.subagent?.thread_spawn
   const worker=!!(p.source?.subagent||p.agent_role||p.agent_nickname||p.thread_source==='subagent')
   const taskName=String(p.agent_path||sub?.agent_path||'').split('/').at(-1)
+  const historyStart=worker&&Number.isSafeInteger(p.subagent_history_start_ordinal)?p.subagent_history_start_ordinal:0
   const role=p.agent_role||sub?.agent_role
+  const roleFromTask=worker&&!!taskName&&(!role||role==='default'||role==='worker')
   return {id:hash(p.id),uuid:p.id,dir,worker,name:excerpt(p.agent_nickname||sub?.agent_nickname||p.agent_role||(worker?'Worker':'Lead'),48),
-    role:excerpt(worker&&taskName&&(!role||role==='default'||role==='worker')?taskName:role,48),parent:sub?.parent_thread_id?hash(sub.parent_thread_id):null,
+    role:excerpt(roleFromTask?taskName:role,48),roleFromTask,parent:sub?.parent_thread_id?hash(sub.parent_thread_id):null,
+    assignment:worker?taskLabel(taskName):'',historyStart,ordinal:0,
     time:0,events:[],turns:[],permissions:[],calls:new Map(),files:new Map(),errors:0,recentErrors:[]}
 }
-const toolLabels={exec:'Local tool',exec_command:'Run local command',js:'Browser interaction',apply_patch:'Edit files',wait:'Wait for result',wait_agent:'Wait for agents',spawn_agent:'Delegate work',send_message:'Send update',request_user_input_async:'Ask for input',request_user_input:'Ask for input',sleep:'Scheduled wait'}
+const toolLabels={exec:'Local tool',exec_command:'Run local command',js:'Browser interaction',apply_patch:'Edit files',wait:'Wait for result',wait_agent:'Wait for agents',spawn_agent:'Delegate work',followup_task:'Assign follow-up',list_agents:'Check worker status',interrupt_agent:'Stop worker',send_message:'Send update',request_user_input_async:'Ask for input',request_user_input:'Ask for input',sleep:'Scheduled wait'}
 function usage(u){
   if(Number.isFinite(u?.total_tokens))return {total:u.total_tokens,input:u.input_tokens||0,output:u.output_tokens||0,cached:u.cached_input_tokens||0}
 }
 function consume(a,row){
+  // Forked sessions replay the parent's records with fresh timestamps.
+  // The metadata is row zero. Ignore everything before this worker's history.
+  if(++a.ordinal<a.historyStart)return
   const p=row.payload||{},time=Date.parse(row.timestamp)
   if(!Number.isFinite(time))return
   const t=p.type
@@ -55,7 +66,7 @@ function consume(a,row){
       a.turn.end=a.time
     }
     a.calls.clear()
-    a.turn={id,start:time,task:'',state:'Working',errors:0,update:'',tools:0}
+    a.turn={id,start:time,task:a.assignment,state:'Working',errors:0,update:'',tools:0}
     a.turns.push(a.turn)
     a.operation=''
     a.problem=''
@@ -81,6 +92,7 @@ function consume(a,row){
     if(!s||s.startsWith('::browser-complete')||s.startsWith('<'))return
     if(!a.turn)start(p.turn_id)
     const field=user?'task':'update'
+    if(!user&&final)a.turn.result=true
     if(a.turn[field]===s)return
     a.turn[field]=s
     log(user?'task':'update',user?'Task received':final?'Result':'Progress update',s)
@@ -134,7 +146,12 @@ function consume(a,row){
     finish('Error','Turn failed')
     return
   }
-  if(t==='token_count'){a.usage=usage(p.info?.total_token_usage)||a.usage;return}
+  if(t==='token_count'){
+    // Legacy snapshots can omit compaction usage already reported for this thread.
+    const u=usage(p.info?.total_token_usage)
+    if(u&&(!a.usage||u.total>a.usage.total))a.usage=u
+    return
+  }
   if(t==='user_message'){message(p.message,true);return}
   if(t==='agent_message'){message(p.message,false,p.phase==='final_answer');return}
   if(!['item_completed','item_started','exec_command_end','patch_apply_end'].includes(t))return
@@ -149,6 +166,11 @@ function consume(a,row){
   }
   if(i.type==='UserMessage'||i.type==='AgentMessage'){
     message(i.content?.filter(x=>x.type?.toLowerCase()==='text').map(x=>x.text).join(' '),i.type==='UserMessage',i.phase==='final_answer')
+    return
+  }
+  if(i.type==='SubAgentActivity'){
+    if(i.kind==='started')log('task','Worker started',taskLabel(i.agent_path))
+    if(i.kind==='completed')log('update','Worker turn ended',taskLabel(i.agent_path))
     return
   }
   const failed=/failed|declined|denied|error/i.test(i.status)||i.success===false||Number(i.exit_code)>0

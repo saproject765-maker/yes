@@ -116,6 +116,8 @@ function createApp(dirs=[__dirname],root=sessionRoot,storage,capacityFor=detectC
         return summary
       })
       const seating=arrange(agents,settings,await limits.get(dir))
+      // Use the task name for seating, but don't send it as a role in privacy mode.
+      if(hide)records.forEach((a,i)=>{if(a.roleFromTask)agents[i].role=''})
       if(pathname==='/data')return json(agents)
       let requests=[]
       try{
