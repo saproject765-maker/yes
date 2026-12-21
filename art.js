@@ -329,7 +329,7 @@ function drawDesk(i,a,x,y,scale){
  const dest=ctx
  target(spriteBuffer)
  ctx.clearRect(0,0,48,42)
- workstation(24,16,i,a,tick)
+ workstation(24,16,i,a?.state==='Open'?null:a,tick)
  ctx=dest
  ctx.drawImage(spriteBuffer,Math.round(x-24*scale),Math.round(y-16*scale),Math.round(48*scale),Math.round(42*scale))
 }

@@ -1,6 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),os=require('node:os')
 const {createIndex,summarize}=require('./sessions.cjs')
 const {project,canQueue,queue}=require('./project.cjs')
+const {detectCapacity,arrange}=require('./seating.cjs')
 const assets=['index.html','forms.css','studio.css','art.js','studio.js','request-view.js','floor.js']
 const mime={'.html':'text/html','.css':'text/css','.js':'text/javascript'}
 const sessionRoot=path.join(process.env.CODEX_HOME||path.join(os.homedir(),'.codex'),'sessions')
@@ -47,13 +48,19 @@ function stats(records){
   }
   return Object.values(days).sort((x,y)=>y.date.localeCompare(x.date))
 }
-function createServer(dirs=[__dirname],root=sessionRoot,storage){
+function createApp(dirs=[__dirname],root=sessionRoot,storage,capacityFor=detectCapacity,build){
+  // Keep a complete build in memory while Git is updating files on disk.
+  const files=new Map(assets.map(name=>[name,fs.readFileSync(path.join(__dirname,name))]))
+  for(const [name,content] of files){
+    if(name.endsWith('.js'))new (require('node:vm').Script)(content.toString(),{filename:name})
+  }
   const projects=dirs.map(dir=>project(dir,storage))
+  const limits=new Map(dirs.map(dir=>[dir,capacityFor(dir)]))
   const index=createIndex(root,dirs)
   const stop=index.start()
   const cli=canQueue()
-  const server=http.createServer(async(req,res)=>{
-    const host='127.0.0.1:'+server.address().port
+  async function handle(req,res){
+    const host='127.0.0.1:'+this.address().port
     res.setHeader('Cache-Control','no-store')
     res.setHeader('X-Content-Type-Options','nosniff')
     res.setHeader('Cross-Origin-Resource-Policy','same-origin')
@@ -68,7 +75,11 @@ function createServer(dirs=[__dirname],root=sessionRoot,storage){
       const asset=pathname==='/'?'index.html':pathname.slice(1)
       if(req.method==='GET'&&assets.includes(asset)){
         res.setHeader('Content-Type',mime[path.extname(asset)]+'; charset=utf-8')
-        return res.end(await fs.promises.readFile(path.join(__dirname,asset)))
+        if(asset==='index.html'&&build){
+          const head=build().head||''
+          return res.end(files.get(asset).toString().replace('data-build=""','data-build="'+head+'"'))
+        }
+        return res.end(files.get(asset))
       }
       const target=params.get('project')?projects.find(x=>x.id===params.get('project')):projects[0]
       if(!target)return json({},404)
@@ -104,6 +115,7 @@ function createServer(dirs=[__dirname],root=sessionRoot,storage){
         summary.events=summary.events.map(e=>visibleEvent(e,hide))
         return summary
       })
+      const seating=arrange(agents,settings,await limits.get(dir))
       if(pathname==='/data')return json(agents)
       let requests=[]
       try{
@@ -113,15 +125,24 @@ function createServer(dirs=[__dirname],root=sessionRoot,storage){
       const choices=projects.map(pr=>{
         try{return {id:pr.id,name:pr.read().name}}catch{return {id:pr.id,name:path.basename(pr.dir)}}
       })
-      json({agents,requests,health,settings,projects:choices,project:target.id,queue:await cli,days:stats(records),now:Date.now()})
+      json({agents,requests,health,settings,seating,build:build?.(),projects:choices,project:target.id,queue:await cli,days:stats(records),now:Date.now()})
     }catch{if(!res.headersSent)json({error:'Unable to load the project.'},503)}
-  })
-  server.once('close',stop)
-  return server
+  }
+  return {handle,stop}
 }
+function createServer(...args){
+  const app=createApp(...args)
+  return http.createServer(app.handle).once('close',app.stop)
+}
+module.exports={createApp,createServer,history,stats}
 if(require.main===module){
-  const roots=[...new Set([__dirname,...process.argv.slice(2).map(p=>fs.realpathSync(p))])]
+  const args=process.argv.slice(2)
+  const open=process.platform==='win32'&&args[0]==='--open'
+  if(open)args.shift()
+  const roots=[...new Set([__dirname,...args.map(p=>fs.realpathSync(p))])]
   const port=Number(process.env.HQ_PORT||43821)
-  createServer(roots).listen(port,'127.0.0.1',()=>console.log('Studio HQ at http://127.0.0.1:'+port))
+  require('./updates.cjs').launch(roots,port,open).then(url=>{
+    console.log('Studio HQ at '+url)
+    if(open)require('node:child_process').execFile('rundll32.exe',['url.dll,FileProtocolHandler',url],{windowsHide:true})
+  })
 }
-module.exports={createServer,history,stats}

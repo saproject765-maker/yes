@@ -51,8 +51,10 @@ function project(dir,storage){
     if(current.version!==body.version)throw Error('Settings changed in another tab. Refresh and retry.')
     const next={...current,version:current.version+1}
     if(body.agent){
-      if(!records.some(a=>a.id===body.agent)||![...order,-1].includes(body.office))throw Error('Unknown session or department.')
-      next.seats={...current.seats,[body.agent]:body.office}
+      if(!records.some(a=>a.id===body.agent)||![...order,-1,null].includes(body.office))throw Error('Unknown session or department.')
+      next.seats={...current.seats}
+      if(body.office===null)delete next.seats[body.agent]
+      else next.seats[body.agent]=body.office
     }else{
       if(!Array.isArray(body.order)||body.order.length!==order.length||!order.every(n=>body.order.includes(n))||
         !Array.isArray(body.names)||body.names.length!==defaults.length||!body.names.every(n=>typeof n==='string'&&n.trim()&&n.length<=30)||
@@ -60,6 +62,15 @@ function project(dir,storage){
       next.name=body.name.trim()
       next.names=body.names.map(n=>n.trim())
       next.order=body.order
+      if(body.autoSeat!==undefined){
+        if(typeof body.autoSeat!=='boolean')throw Error('Invalid seating mode.')
+        next.autoSeat=body.autoSeat
+      }
+      if(body.seatLimit!==undefined){
+        if(body.seatLimit!==null&&(!Number.isSafeInteger(body.seatLimit)||body.seatLimit<1||body.seatLimit>10000))
+          throw Error('Enter 1–10,000 seats or leave the total blank.')
+        next.seatLimit=body.seatLimit
+      }
       next.plans={}
       for(const n of order){
         const count=body.plans?.[n]||0

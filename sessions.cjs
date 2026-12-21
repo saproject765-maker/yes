@@ -31,8 +31,10 @@ function testCounts(i){
 function session(p,dir){
   const sub=p.source?.subagent?.thread_spawn
   const worker=!!(p.source?.subagent||p.agent_role||p.agent_nickname||p.thread_source==='subagent')
+  const taskName=String(p.agent_path||sub?.agent_path||'').split('/').at(-1)
+  const role=p.agent_role||sub?.agent_role
   return {id:hash(p.id),uuid:p.id,dir,worker,name:excerpt(p.agent_nickname||sub?.agent_nickname||p.agent_role||(worker?'Worker':'Lead'),48),
-    role:excerpt(p.agent_role||sub?.agent_role,48),parent:sub?.parent_thread_id?hash(sub.parent_thread_id):null,
+    role:excerpt(worker&&taskName&&(!role||role==='default'||role==='worker')?taskName:role,48),parent:sub?.parent_thread_id?hash(sub.parent_thread_id):null,
     time:0,events:[],turns:[],permissions:[],calls:new Map(),files:new Map(),errors:0,recentErrors:[]}
 }
 const toolLabels={exec:'Local tool',exec_command:'Run local command',js:'Browser interaction',apply_patch:'Edit files',wait:'Wait for result',wait_agent:'Wait for agents',spawn_agent:'Delegate work',send_message:'Send update',request_user_input_async:'Ask for input',request_user_input:'Ask for input',sleep:'Scheduled wait'}

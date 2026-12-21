@@ -10,7 +10,4 @@ if not defined HQ_NODE (
   exit /b 1
 )
 for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "Get-AppxPackage OpenAI.Codex | ForEach-Object {Join-Path $_.InstallLocation 'app\resources'}"`) do set "PATH=%%i;%PATH%"
-if not defined HQ_PORT set "HQ_PORT=43821"
-start "Studio HQ" /min "%HQ_NODE%" server.cjs %*
-timeout /t 2 /nobreak >nul
-start "" "http://127.0.0.1:%HQ_PORT%/"
+start "Studio HQ" /min "%HQ_NODE%" server.cjs --open %*

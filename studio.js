@@ -67,7 +67,7 @@ let data=[],current=[],settings,health={},git={},snapshot,connected=false,lastSy
 let toastTimer,pollTimer,inFlight=false,again=false,alertKeys,historyPage=0,historyBefore='',historyVersion=0
 const byId=id=>data.find(a=>a.id===id)
 const display=a=>a.name+(data.some(b=>b!==a&&b.name===a.name)?' · '+a.id.slice(0,5):'')
-const officeOf=a=>settings.seats[a.id]??(a.worker?11:0)
+const officeOf=a=>settings.seats[a.id]??a.office??(a.worker?11:0)
 const status=a=>!connected?'Offline':a.archived?'Archived':a.state
 const alertState=a=>['Error','Quiet','Stopped'].includes(a.state)
 const linked=(a,r)=>r.agentId?r.agentId===a.id:r.agent===display(a)
@@ -90,6 +90,28 @@ function badge(a){return node('span',status(a),'state '+status(a))}
 function pair(title,value){
   const strong=node('strong');strong.append(value);return box('pair',node('small',title),strong)
 }
+function drawBuild(){
+  const info=snapshot?.build||{}
+  const state=connected?info.state||'unavailable':'offline'
+  const revision=document.documentElement.dataset.build
+  const changed=revision&&info.head&&revision!==info.head
+  if(changed&&!document.querySelector('dialog[open] form')){
+    location.reload()
+    return
+  }
+  const label=info.number?'Build #'+info.number+(info.modified?'*':''):'Build'
+  const button=$('build')
+  button.dataset.state=state
+  button.textContent=label+' ('+state+')'
+  const note=!connected?'Cannot reach the dashboard.':changed?'Close your open form to load the new build.':info.message||'No build information available.'
+  button.title=note+' View GitHub update details.'
+  const line=(key,value)=>box('row',node('span',key),node('code',value))
+  const details=$('buildDetails')
+  details.replaceChildren(line('Running build',label),line('Running commit',info.head?.slice(0,10)||'Unknown'),
+    line('GitHub · main',info.remote?.slice(0,10)||'Unavailable'),line('Last check',when(info.checked)),node('p',note))
+  if(info.modified)details.append(node('p','* This build includes local changes. The status compares commits.','hint'))
+}
+$('build').onclick=()=>$('buildDialog').showModal()
 function selectOptions(el,list){
   const signature=JSON.stringify(list)
   if(el.dataset.signature===signature||document.activeElement===el)return
@@ -121,15 +143,17 @@ function showInbox(agent,pendingOnly=false){
 function officeSelect(a){
   const el=node('select')
   el.setAttribute('aria-label','Office for '+display(a))
+  const pinned=Object.hasOwn(settings.seats,a.id)
+  el.add(new Option(pinned?'Use default placement':'Auto · '+settings.names[officeOf(a)],''))
   for(const n of settings.order)el.add(new Option(settings.names[n],n))
   el.add(new Option('Off floor',-1))
-  el.value=String(officeOf(a))
+  el.value=pinned?String(officeOf(a)):''
   el.onchange=async()=>{
     el.disabled=true
     try{
-      settings=await post('/settings',{agent:a.id,office:Number(el.value),version:settings.version})
+      await post('/settings',{agent:a.id,office:el.value===''?null:Number(el.value),version:settings.version})
       toast('Placement saved for '+display(a));poll()
-    }catch(e){toast(e.message);el.value=String(officeOf(a))}
+    }catch(e){toast(e.message);el.value=pinned?String(officeOf(a)):''}
     finally{el.disabled=false}
   }
   return el
@@ -143,8 +167,8 @@ function drawRoster(){
     return (period==='all'||a.archived===(period==='old'))&&(!state||(state==='Needs attention'?alertState(a):a.state===state))&&
       (room===''||String(officeOf(a))===room)&&[display(a),a.role,a.turn?.task,settings.names[officeOf(a)]].join(' ').toLowerCase().includes(search)
   })
-  $('workerCount').textContent=rows.length+' of '+data.length+' sessions'
-  const key=JSON.stringify([rows.map(a=>[a.id,a.time,a.state,a.archived]),settings.version,tree,connected])
+  $('workerCount').textContent=rows.length+' of '+data.length+' sessions · '+snapshot.seating.total+' seats'
+  const key=JSON.stringify([rows.map(a=>[a.id,a.time,a.state,a.archived,a.office]),settings.version,tree,connected])
   if(host.dataset.key===key)return
   host.dataset.key=key
   const focus=document.activeElement?.dataset.agent
@@ -252,17 +276,32 @@ function drawMetrics(){
   $('metrics').replaceChildren(stat,tokens,trend)
 }
 
+function seatingMode(){
+  const auto=$('autoSeat').checked
+  $('config').classList.toggle('automatic',auto)
+  $('capacityFields').hidden=!auto
+  $('seatLimit').disabled=!auto
+  $('manualHint').hidden=auto
+  for(const input of $('roomFields').querySelectorAll('.planField'))input.disabled=auto
+}
+$('autoSeat').onchange=seatingMode
 function openSettings(){
   if(!settings)return
   $('projectTitle').value=settings.name
   $('config').dataset.version=settings.version
   $('privacy').checked=settings.hideText
+  const {auto,detected}=snapshot.seating
+  $('autoSeat').checked=auto
+  $('seatLimit').placeholder=String(detected.total)
+  $('seatLimit').value=settings.seatLimit??''
+  $('seatSource').textContent=detected.source+' · '+detected.total+' '+(detected.total===1?'seat':'seats')
   $('settingsError').textContent=''
   $('roomFields').replaceChildren()
   for(const n of settings.order){
     const name=node('input'),count=node('input')
     name.required=true;name.maxLength=30;name.value=settings.names[n];name.id='name'+n
     count.type='number';count.min=0;count.max=30;count.id='count'+n;count.value=settings.plans[n]||0
+    count.className='planField'
     name.setAttribute('aria-label','Room '+(n+1));count.setAttribute('aria-label','Planned desks for '+name.value)
     const up=button('↑',()=>row.previousElementSibling?.before(row),'icon')
     const down=button('↓',()=>row.nextElementSibling?.after(row),'icon')
@@ -272,6 +311,7 @@ function openSettings(){
     row.dataset.room=n
     $('roomFields').append(row)
   }
+  seatingMode()
   $('models').replaceChildren(...[...new Set(data.map(a=>a.model).filter(Boolean))].map(m=>new Option(m,m)))
   $('model').value=settings.model||data.find(a=>a.model)?.model||''
   ;['inputRate','cacheRate','outputRate'].forEach((id,i)=>$(id).value=settings.rate?.[i]??'')
@@ -286,6 +326,7 @@ $('config').onsubmit=async e=>{
   if(rates.some(Boolean)&&!rates.every(Boolean)){$('settingsError').textContent='Enter all three prices or clear them all.';return}
   try{
     const body={name:$('projectTitle').value,order,version:Number($('config').dataset.version),hideText:$('privacy').checked,
+      autoSeat:$('autoSeat').checked,seatLimit:$('seatLimit').disabled?settings.seatLimit??null:$('seatLimit').value===''?null:$('seatLimit').valueAsNumber,
       plans:settings.names.map((_,i)=>Number($('count'+i).value)),names:settings.names.map((_,i)=>$('name'+i).value),
       model:$('model').value,rate:rates.every(Boolean)?rates.map(Number):null}
     await post('/settings',body)
@@ -376,6 +417,7 @@ async function poll(){
     }
     snapshot=value;health=value.health;settings=value.settings;data=value.agents
     connected=true;lastSync=Date.now()
+    drawBuild()
     for(const a of data)a.variant=parseInt(a.id.slice(0,4),16)
     current=data.filter(a=>!a.archived)
     $('projectName').textContent=settings.name
@@ -397,6 +439,7 @@ async function poll(){
     refreshFilters();notifyChanges();render()
   }catch(e){
     connected=false
+    drawBuild()
     $('live').textContent='Offline'
     $('warning').hidden=false
     $('warning').textContent='Monitor unavailable. Showing the last snapshot while reconnecting.'

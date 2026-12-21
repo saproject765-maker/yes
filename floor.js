@@ -1,7 +1,7 @@
 'use strict'
 const rooms=[]
 let tick=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches
-let office=0,chosen='',expanded=false,showPlans=false,zoom=0,section='Overview',detailId=''
+let office=0,chosen='',expanded=false,showPlans=true,zoom=0,section='Overview',detailId=''
 let autoSelect=true
 const byStatus=(a,b)=>Number(b.state==='Working')-Number(a.state==='Working')||b.time-a.time
 const forOffice=n=>current.filter(a=>officeOf(a)===n).sort(byStatus)
@@ -29,11 +29,15 @@ function paintRoom(r){
 function fillRoom(r){
   const {i,room}=r
   const all=forOffice(i)
-  const planned=settings.plans[i]||0
-  const people=all.concat(showPlans?Array.from({length:planned},(_,n)=>({name:'Planned desk '+(n+1),state:'Planned',variant:n+2})):[])
+  const open=showPlans?snapshot.seating.open[i]:0
+  const total=all.length+open
   const limit=r.wide?4:5
-  r.page=Math.min(r.page,Math.max(0,Math.ceil(people.length/limit)-1))
-  r.people=people.slice(r.page*limit,(r.page+1)*limit)
+  const pages=Math.ceil(total/limit)
+  r.page=Math.min(r.page,Math.max(0,pages-1))
+  const start=r.page*limit
+  r.people=Array.from({length:Math.min(limit,total-start)},(_,j)=>all[start+j]||{
+    name:settings.names[i]+' · Open seat '+(start+j+1),state:'Open',variant:start+j+2
+  })
   const n=r.people.length,working=all.filter(a=>a.state==='Working').length
   const attention=all.some(a=>alertState(a)||pendingFor(a))
   const live=connected&&working>0
@@ -43,11 +47,12 @@ function fillRoom(r){
   room.classList.toggle('needs',attention)
   r.hit.setAttribute('aria-pressed',i===office)
   r.label.textContent=settings.names[i]
-  r.count.hidden=!people.length
-  r.count.textContent=all.length===1?display(all[0])+' · '+status(all[0]):all.length?working+' / '+all.length+' working':planned+' planned'
-  r.hit.setAttribute('aria-label',settings.names[i]+', '+all.length+' recent sessions')
-  r.hit.title=settings.names[i]+' · '+(all.length?all.map(display).join(', '):'Empty office')
-  const signature=JSON.stringify([r.wide,r.page,people.map(a=>[a.id,a.state,a.turn?.task,a.name,a.id&&pendingFor(a)]),connected,settings.version])
+  r.count.hidden=!total
+  const activity=all.length===1?display(all[0])+' · '+status(all[0]):all.length?working+' / '+all.length+' working':''
+  r.count.textContent=[activity,open?open+' open':''].filter(Boolean).join(' · ')
+  r.hit.setAttribute('aria-label',settings.names[i]+', '+all.length+' recent sessions, '+open+' open seats')
+  r.hit.title=settings.names[i]+' · '+(all.length?all.map(display).join(', '):open?open+' open seats':'Empty office')
+  const signature=JSON.stringify([r.wide,r.page,total,r.people.map(a=>[a.id,a.state,a.turn?.task,a.name,a.id&&pendingFor(a)]),connected,settings.version])
   if(signature===r.signature)return
   r.signature=signature
   r.layout=r.people.map((a,j)=>{
@@ -67,16 +72,16 @@ function fillRoom(r){
     desk.style.width=100*45*s/r.canvas.width+'%'
     desk.style.height=100*35*s/252+'%'
     if(a.id&&(alertState(a)||pendingFor(a)))desk.append(node('b','!','flag'))
-    const bubble=node('span',a.id?a.turn?.task||text:'Reserved seat only','bubble')
+    const bubble=node('span',a.id?a.turn?.task||text:a.name,'bubble')
     if(x<r.canvas.width*.36)bubble.classList.add('start')
     if(x>r.canvas.width*.64)bubble.classList.add('end')
     desk.append(bubble)
     r.seats.append(desk)
   })
-  if(people.length>limit){
-    const next=button((r.page+1)+' / '+Math.ceil(people.length/limit)+' ›',()=>{
-      r.page=(r.page+1)%Math.ceil(people.length/limit)
-      choose(i,people[r.page*limit]?.id||'')
+  if(pages>1){
+    const next=button((r.page+1)+' / '+pages+' ›',()=>{
+      r.page=(r.page+1)%pages
+      choose(i,forOffice(i)[r.page*limit]?.id||'')
     },'roomPage')
     next.title='Next desks'
     r.seats.append(next)
@@ -134,13 +139,18 @@ function drawFloor(){
     }
     b.querySelector('strong').textContent=connected&&(symbol!=='inbox'||!health.requestError)?value:'—'
   }
-  const planned=settings.plans
-  $('planCount').textContent=Object.values(planned).reduce((sum,n)=>sum+n,0)
+  const {total,open,available,occupied,capacity,auto,detected}=snapshot.seating
+  $('planCount').textContent=total
   $('planList').hidden=!showPlans
   if(showPlans){
-    $('planList').replaceChildren(node('p','Reserved desks are previews only.'),button('Set up desks',openSettings,'link'))
+    const source=auto?(settings.seatLimit?'Custom limit':detected.source)+' · '+capacity+' seats':'Manual seating'
+    const label=source+' · '+occupied+' seated · '+available+' open'
+    if($('planList').dataset.label!==label){
+      $('planList').dataset.label=label
+      $('planList').replaceChildren(node('p',label),button('Edit seating',openSettings,'link'))
+    }
   }
-  const order=settings.order.filter(n=>n!==11||forOffice(11).length||showPlans&&planned[11])
+  const order=settings.order.filter(n=>n!==11||forOffice(11).length||showPlans&&open[11])
   if(!order.includes(office))office=0
   if(autoSelect)office=officeOf(current.find(a=>officeOf(a)!==-1&&a.state==='Working')||current.find(a=>officeOf(a)!==-1)||{id:'',worker:false})
   if($('map').dataset.order!==order.join()){
@@ -170,7 +180,7 @@ function exitDetails(){if($('details').open)$('details').close()}
 const tabs=['Overview','Activity','Files','Requests','History']
 function panel(host,a,full,list=[],order=[]){
   const n=full&&a?officeOf(a):office
-  const sig=JSON.stringify([n,a?.id,section,settings.version,list.map(x=>x.id).sort(),order,!!a])
+  const sig=JSON.stringify([n,a?.id,section,settings.version,list.map(x=>x.id).sort(),order,!!a,snapshot.seating.open[n]])
   if(host.dataset.sig!==sig){
     host.dataset.sig=sig
     const tools=box('actions')
@@ -186,9 +196,10 @@ function panel(host,a,full,list=[],order=[]){
     const top=box('panelHead',box('row',node('small',full?'SESSION DETAILS':'OFFICE '+String(n+1).padStart(2,'0')),tools),box('roomName',emblem,title))
     host.replaceChildren(top)
     if(!a){
-      const plan=settings.plans[n]
-      const reserve=plan?plan+' planned desks. ':''
-      host.append(box('emptyRoom',icon('agents'),node('h2',full?'Session unavailable':'No recent sessions'),node('p',reserve+'Assign a session from Agents or reserve a desk in settings.'),button('View agents',()=>{exitDetails();filterAgents()}),button('Manage desks',openSettings,'link')))
+      const count=snapshot.seating.open[n]
+      const title=count?count+' open seat'+(count===1?'':'s'):'No recent sessions'
+      const help=snapshot.seating.auto?'Matching sessions appear here automatically. You can also move a session from Agents.':'Assign a session from Agents or reserve desks in settings.'
+      host.append(box('emptyRoom',icon('agents'),node('h2',full?'Session unavailable':title),node('p',help),button('View agents',()=>{exitDetails();filterAgents()}),button('Edit seating',openSettings,'link')))
       return
     }
     if(list.length>1){

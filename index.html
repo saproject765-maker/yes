@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head>
+<html lang="en" data-build=""><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ba6a6aHQ · Studio floor</title>
 <link rel="icon" href="data:,">
@@ -13,6 +13,7 @@
 <span id="projectName">ba6a6aHQ</span></a>
 <select id="projects" hidden aria-label="Switch project"></select>
 <nav aria-label="Studio"><a href="#office" data-icon="floor">Office</a><a href="#workers" data-icon="agents">Agents</a><a href="#activity" data-icon="pulse">Activity</a><a href="#requests" data-icon="inbox">Requests<b id="waiting" hidden></b></a><a href="#insights" data-icon="chart">Insights</a></nav>
+<button id="build" class="build" data-state="checking" aria-haspopup="dialog">Build (checking)</button>
 <div class="connection"><span id="live" role="status">Connecting</span><time id="time"></time><button id="alerts" class="icon" aria-label="Notifications" title="Notifications" data-icon="bell"></button><button id="settings" class="icon" aria-label="Studio settings" title="Studio settings" data-icon="settings"></button></div>
 </div></header>
 <main>
@@ -21,7 +22,7 @@
 <section id="office" class="view">
 <div class="heading row"><h1>Studio floor</h1>
 <div class="actions">
-<button id="planToggle" aria-pressed="false" data-icon="layers">Planned <span id="planCount">0</span></button>
+<button id="planToggle" aria-pressed="true" data-icon="layers" title="Show or hide open desks">Seats <span id="planCount">0</span></button>
 <div class="joined"><button class="icon" id="smaller" title="Smaller rooms" aria-label="Smaller rooms" data-icon="minus"></button><button class="icon" id="larger" title="Larger rooms" aria-label="Larger rooms" data-icon="plus"></button></div>
 <button class="icon" id="motion"></button><button class="icon" id="expand"></button>
 </div></div>
@@ -111,13 +112,25 @@
 </dialog>
 
 </main>
+<dialog id="buildDialog" aria-labelledby="buildTitle">
+<div class="row"><h2 id="buildTitle">GitHub updates</h2><button type="button" class="icon" data-close data-icon="close" aria-label="Close"></button></div>
+<div id="buildDetails"></div>
+<p class="hint">Studio HQ checks GitHub every minute while running. It applies safe updates and refreshes this tab when you close any open forms.</p>
+</dialog>
 <dialog id="options" aria-labelledby="optionTitle"><form id="config">
 <div class="row"><h2 id="optionTitle">Studio settings</h2><button type="button" class="icon" data-close data-icon="close" aria-label="Close"></button></div>
 <label>Project name<input id="projectTitle" required maxlength="38"></label>
 <p>To monitor more projects, drop their folders onto Dashboard.cmd when starting the server. Only explicitly selected folders are indexed.</p>
 <label class="check"><input type="checkbox" id="privacy"> Hide task and message excerpts</label>
-<fieldset><legend>Office layout</legend><p>Rename or reorder rooms and reserve future desks. Reservations never count as sessions.</p>
-<div class="configRow"><small>Department</small><small>Planned</small><small>Order</small></div><div id="roomFields"></div></fieldset>
+<fieldset><legend>Office layout</legend>
+<label class="check"><input type="checkbox" id="autoSeat"> Assign seats automatically</label>
+<div id="capacityFields">
+<label for="seatLimit">Total seats including the Lead</label>
+<div class="seatSetting"><input id="seatLimit" type="number" min="1" max="10000" aria-describedby="seatSource"><span id="seatSource"></span></div>
+<p>Leave blank to use this PC’s limit. Workers fill seats by role. Manual placements take priority.</p>
+</div>
+<p id="manualHint">Choose how many extra desks to reserve in each department. New workers start in Unassigned.</p>
+<div class="configRow"><small>Department</small><small class="planField">Reserved</small><small>Order</small></div><div id="roomFields"></div></fieldset>
 <fieldset id="pricing"><legend>Optional cost estimate</legend>
 <p>Enter USD per million tokens for one model. Leave blank to show reported usage only. Estimates use the session’s reported model and exclude other fees.</p>
 <label>Model<input id="model" maxlength="64" list="models"><datalist id="models"></datalist></label>
