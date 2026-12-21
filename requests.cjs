@@ -46,26 +46,44 @@ function store(file = path.join(__dirname,'requests.json')) {
     return [...rows.values()].sort((a,b)=>Date.parse(b.time)-Date.parse(a.time))
   }
 
-  function save(body, permissions) {
-    const rows = list(permissions)
-    const previous = body?.id ? rows.find(r => r.id === body.id) : null
-    if (body?.id && !previous) throw new Error('Request expired. Refresh before editing.')
-    if (!['Unknown','Free','Paid'].includes(body?.cost)) throw new Error('Select a cost.')
-    const row = {id:previous?.id || randomUUID(), time:previous?.time || new Date().toISOString()}
-    for (const [key, length] of Object.entries({agent:80,item:120,why:500,use:500})) {
-      const value = typeof body[key] === 'string' && body[key].trim()
-      if (!value || value.length > length) throw new Error('Fill in all request details.')
-      row[key] = value
-    }
-    row.cost = body.cost
-    if (row.cost === 'Paid' && typeof body.price === 'string') row.price = body.price.trim().slice(0,80)
-    const saved = [row,...rows.filter(r => !r.temporary && r.id !== row.id)]
-    const temp = file+'.'+randomUUID()+'.tmp'
-    fs.writeFileSync(temp, JSON.stringify(saved,null,2)+'\n', {flag:'wx'})
+  function write(rows){
+    const temp=file+'.'+randomUUID()+'.tmp'
+    fs.mkdirSync(path.dirname(file),{recursive:true})
+    fs.writeFileSync(temp,JSON.stringify(rows.filter(r=>!r.temporary),null,2)+'\n',{flag:'wx',mode:0o600})
     fs.renameSync(temp,file)
+  }
+  function save(body, permissions){
+    const rows=list(permissions)
+    const previous=body?.id?rows.find(r=>r.id===body.id):null
+    if(body?.id&&!previous)throw Error('Request expired. Refresh before editing.')
+    if(previous && (previous.version||0)!==(body.version||0))throw Error('Request changed. Reopen it before editing.')
+    if(!['Unknown','Free','Paid'].includes(body?.cost))throw Error('Select a cost.')
+    const row={id:previous?.id||randomUUID(),time:previous?.time||new Date().toISOString(),
+      version:(previous?.version||0)+1,history:previous?.history||[],logged:!!(previous?.temporary||previous?.logged||previous?.id.startsWith('call_'))}
+    for(const [field,length] of Object.entries({agent:80,item:120,why:500,use:500})){
+      const value=typeof body[field]==='string'&&body[field].trim()
+      if(!value||value.length>length)throw Error('Fill in all request details.')
+      row[field]=value
+    }
+    if(body.cost==='Paid'&&typeof body.price==='string')row.price=body.price.trim().slice(0,80)
+    row.cost=body.cost
+    if(previous?.agentId||body.agentId)row.agentId=previous?.agentId||body.agentId
+    if(previous&&previous.logged)row.original=previous.original
+    if(previous?.temporary)row.original={item:previous.item,why:previous.why,use:previous.use}
+    write([row,...rows.filter(r=>r.id!==row.id)])
     return row
   }
-  return {list, save}
+  function decide(body){
+    const rows=list([]),row=rows.find(r=>r.id===body.id)
+    if(!row||row.logged||row.id.startsWith('call_'))throw Error('Only manual requests can be reviewed.')
+    if(!['Approved','Denied'].includes(body.status))throw Error('Choose a decision.')
+    if((row.version||0)!==body.version)throw Error('Request changed. Review the new details.')
+    row.version=body.version+1
+    row.history??=[]
+    row.history.push({at:Date.now(),status:body.status,version:row.version,details:{agent:row.agent,item:row.item,why:row.why,use:row.use,cost:row.cost,price:row.price}})
+    write(rows)
+    return row
+  }
+  return {list,save,decide}
 }
-
-module.exports = {permission, store}
+module.exports={permission,store}

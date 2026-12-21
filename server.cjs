@@ -1,106 +1,127 @@
-const {createHash}=require('node:crypto')
-const fs=require('fs'),path=require('path'),http=require('http')
-const {permission,store}=require('./requests.cjs')
-const requests=store()
-const root=path.join(require('os').homedir(),'.codex','sessions')
-const cache=new Map()
-function read(file){
- const s=fs.statSync(file)
- let a=cache.get(file)
- if(!a||a.pos>s.size)a={pos:0,events:[],permissions:[],state:'Quiet'}
- if(a.skip||a.pos===s.size)return a
- const fd=fs.openSync(file,'r')
- try{
- while(a.pos<s.size){
- const b=Buffer.alloc(Math.min(1048576,s.size-a.pos)),n=fs.readSync(fd,b,0,b.length,a.pos)
- if(!n)break
- a.pos+=n
- const data=a.rest?Buffer.concat([a.rest,b.subarray(0,n)]):b.subarray(0,n)
- let start=0,end
- while((end=data.indexOf(10,start))>=0){
- let j
- try{j=JSON.parse(data.toString('utf8',start,end))}catch{}
- start=end+1
- if(!j)continue
- const p=j.payload||{},t=p.type
- if(j.type==='session_meta'){
- if(p.thread_source==='guardian_review'||p.source?.subagent?.other==='guardian'||path.resolve(p.cwd||'/').toLowerCase()!==__dirname.toLowerCase()){a.skip=true;break}
- if(!p.id)continue
- a.id=createHash('sha256').update(p.id).digest('hex')
- const sub=p.source?.subagent?.thread_spawn
- a.worker=!!(sub||p.source?.subagent||p.agent_role||p.agent_nickname)
- a.name=p.agent_nickname||sub?.agent_nickname||p.agent_role||(a.worker?'Worker':'Lead')
- }
- if(!a.id)continue
- a.time=Date.parse(j.timestamp)
- let action
- if(j.type==='event_msg'){
- if(t==='task_started'){a.state='Working';action='Turn started'}
- if(t==='task_complete'){a.state='Done';action='Turn completed'}
- if(t==='turn_aborted'){a.state='Stopped';action='Turn stopped'}
- if(t==='agent_message')action='Progress update'
- }
- if(j.type==='response_item'&&['function_call','custom_tool_call'].includes(t)){
-   action='Tool - '+String(p.name).slice(0,48)
-   const request=permission(p,a.name,a.time)
-   if(request)a.permissions.push(request)
- }
- if(action){a.events.unshift({time:a.time,action});a.events.length=Math.min(10,a.events.length)}
- }
- if(a.skip)break
- a.rest=Buffer.from(data.subarray(start))
- }
- }finally{fs.closeSync(fd)}
- cache.set(file,a)
- return a
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),os=require('node:os')
+const {createIndex,summarize}=require('./sessions.cjs')
+const {project,canQueue,queue}=require('./project.cjs')
+const assets=['index.html','forms.css','studio.css','art.js','studio.js','request-view.js','floor.js']
+const mime={'.html':'text/html','.css':'text/css','.js':'text/javascript'}
+const sessionRoot=path.join(process.env.CODEX_HOME||path.join(os.homedir(),'.codex'),'sessions')
+function visibleTurn(t,hide){
+  if(!t)return
+  const {id,...turn}=t
+  if(hide){turn.task='';turn.update=''}
+  return turn
 }
-function snapshot(){
- const agents=[],permissions=[]
- if(!fs.existsSync(root))return {agents,permissions}
- for(const f of fs.readdirSync(root,{recursive:true})){
- if(!f.endsWith('.jsonl'))continue
- const file=path.join(root,f)
- if(Date.now()-fs.statSync(file).mtimeMs>86400000)continue
- const {id,name,state,time,worker,events,permissions:items}=read(file)
- for(const item of items)if(Date.now()-Date.parse(item.time)<86400000)permissions.push(item)
- if(id)agents.push({id,name,state:state==='Working'&&Date.now()-time>180000?'Quiet':state,time,worker,events})
- }
- return {agents:agents.sort((a,b)=>b.time-a.time),permissions}
+function visibleEvent(e,hide){
+  return hide&&['task','update'].includes(e.kind)?{...e,detail:''}:e
 }
-const host='127.0.0.1:43821'
-function createServer(getSnapshot=snapshot,register=requests){
-return http.createServer(async (req,res)=>{
- const post=req.method==='POST'&&req.url==='/requests'
- if(req.headers.host!==host||(!post && (req.method!=='GET'||!['/','/data','/monitor'].includes(req.url)))){res.writeHead(404);return res.end()}
- res.setHeader('Cache-Control','no-store')
- res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'")
- try{
- res.setHeader('Content-Type',req.url==='/'?'text/html; charset=utf-8':'application/json')
- if(req.url==='/')return res.end(fs.readFileSync(path.join(__dirname,'index.html')))
- if(post){
-   if(req.headers.origin!=='http://'+host||req.headers['content-type']!=='application/json'){
-     res.writeHead(403);return res.end()
-   }
-   let raw=''
-   req.setEncoding('utf8')
-   for await(const chunk of req){
-     raw+=chunk
-     if(raw.length>10000){res.writeHead(413);return res.end()}
-   }
-   try{
-     const row=register.save(JSON.parse(raw),getSnapshot().permissions)
-     return res.end(JSON.stringify(row))
-   }catch(e){
-     res.writeHead(400)
-     return res.end(JSON.stringify({error:e.code||e instanceof SyntaxError?'Could not save the request. Check requests.json.':e.message}))
-   }
- }
- const {agents,permissions}=getSnapshot()
- res.end(JSON.stringify(req.url==='/data'?agents:{agents,requests:register.list(permissions)}))
- }catch(e){console.error(e.message);res.writeHead(503);res.end()}
-})
+function history(records,params,hide){
+  const turns=params.get('kind')==='turns',id=params.get('agent'),filter=params.get('filter'),q=params.get('q')?.toLowerCase()
+  const before=Number(params.get('before')||Date.now()+10000)
+  const offset=Math.max(0,Number(params.get('offset'))||0)
+  const rows=[]
+  for(const a of records){
+    if(id&&id!==a.id)continue
+    for(const e of turns?a.turns:a.events){
+      const time=turns?e.start:e.time
+      if(time>before||(filter&&filter!==e.kind))continue
+      const item=turns?visibleTurn(e,hide):visibleEvent(e,hide)
+      if(turns&&e===a.turn&&!e.end){
+        item.state=summarize(a).state
+        if(item.state==='Quiet')item.end=a.time
+      }
+      if(q&&![a.name,item.action,item.detail,item.task,item.update].join(' ').toLowerCase().includes(q))continue
+      rows.push({...item,time,agent:a.id,name:a.name})
+    }
+  }
+  rows.sort((a,b)=>b.time-a.time)
+  return {rows:rows.slice(offset,offset+35),total:rows.length,before}
 }
-if(require.main===module)createServer().listen(43821,'127.0.0.1')
-module.exports={createServer,snapshot}
-
-
+function stats(records){
+  const days={}
+  for(const a of records)for(const turn of a.turns){
+    const d=new Date(turn.start).toLocaleDateString('sv-SE')
+    const row=days[d]??={date:d,turns:0,completed:0,errors:0,ms:0,tools:0}
+    row.turns++
+    row.errors+=turn.errors
+    row.tools+=turn.tools
+    if(turn.state==='Completed'){row.completed++;row.ms+=Math.max(0,turn.end-turn.start)}
+  }
+  return Object.values(days).sort((x,y)=>y.date.localeCompare(x.date))
+}
+function createServer(dirs=[__dirname],root=sessionRoot,storage){
+  const projects=dirs.map(dir=>project(dir,storage))
+  const index=createIndex(root,dirs)
+  const stop=index.start()
+  const cli=canQueue()
+  const server=http.createServer(async(req,res)=>{
+    const host='127.0.0.1:'+server.address().port
+    res.setHeader('Cache-Control','no-store')
+    res.setHeader('X-Content-Type-Options','nosniff')
+    res.setHeader('Cross-Origin-Resource-Policy','same-origin')
+    res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'")
+    function json(value,status=200){
+      res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'})
+      res.end(JSON.stringify(value))
+    }
+    try{
+      if(req.headers.host!==host||req.headers['sec-fetch-site']==='cross-site')return json({},403)
+      const {pathname,searchParams:params}=new URL(req.url,'http://'+host)
+      const asset=pathname==='/'?'index.html':pathname.slice(1)
+      if(req.method==='GET'&&assets.includes(asset)){
+        res.setHeader('Content-Type',mime[path.extname(asset)]+'; charset=utf-8')
+        return res.end(await fs.promises.readFile(path.join(__dirname,asset)))
+      }
+      const target=params.get('project')?projects.find(x=>x.id===params.get('project')):projects[0]
+      if(!target)return json({},404)
+      const {dir,register}=target
+      if(req.method==='POST'){
+        if(req.headers.origin!=='http://'+host||req.headers['content-type']!=='application/json')return json({},403)
+        let raw=''
+        req.setEncoding('utf8')
+        for await(const chunk of req){raw+=chunk;if(raw.length>16000)return json({},413)}
+        try{
+          const body=JSON.parse(raw)
+          const {records}=index.snapshot(dir)
+          if(pathname==='/settings')return json(target.update(body,records))
+          if(pathname==='/requests'){
+            if(body.agentId&&!records.some(a=>a.id===body.agentId))throw Error('Unknown agent.')
+            if(body.id&&(body.id.startsWith('call_')||records.some(a=>a.permissions.some(r=>r.id===body.id))))throw Error('Log entries are read-only.')
+            return json(register.save(body,records.flatMap(a=>a.permissions)))
+          }
+          if(pathname==='/decision')return json(register.decide(body))
+          if(pathname==='/queue'&&await cli)return json(await queue(dir,records.find(a=>a.id===body.id),body.message))
+          return json({},404)
+        }catch(err){return json({error:err.code||err instanceof SyntaxError?'Could not save. Check project storage.':err.message},400)}
+      }
+      if(req.method!=='GET')return json({},405)
+      const settings=target.read(),hide=settings.hideText
+      const {records,health}=index.snapshot(dir)
+      if(pathname==='/history')return json(history(records,params,hide))
+      if(pathname==='/git')return json(await target.gitStatus())
+      if(!['/data','/monitor'].includes(pathname))return json({},404)
+      const agents=records.map(a=>{
+        const summary=summarize(a)
+        summary.turn=visibleTurn(summary.turn,hide)
+        summary.events=summary.events.map(e=>visibleEvent(e,hide))
+        return summary
+      })
+      if(pathname==='/data')return json(agents)
+      let requests=[]
+      try{
+        requests=register.list(records.flatMap(a=>a.permissions))
+        if(requests.some(r=>typeof r?.id!=='string'||!Number.isFinite(Date.parse(r.time))))throw Error()
+      }catch{requests=[];health.requestError=true}
+      const choices=projects.map(pr=>{
+        try{return {id:pr.id,name:pr.read().name}}catch{return {id:pr.id,name:path.basename(pr.dir)}}
+      })
+      json({agents,requests,health,settings,projects:choices,project:target.id,queue:await cli,days:stats(records),now:Date.now()})
+    }catch{if(!res.headersSent)json({error:'Unable to load the project.'},503)}
+  })
+  server.once('close',stop)
+  return server
+}
+if(require.main===module){
+  const roots=[...new Set([__dirname,...process.argv.slice(2).map(p=>fs.realpathSync(p))])]
+  const port=Number(process.env.HQ_PORT||43821)
+  createServer(roots).listen(port,'127.0.0.1',()=>console.log('Studio HQ at http://127.0.0.1:'+port))
+}
+module.exports={createServer,history,stats}

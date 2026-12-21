@@ -1,0 +1,77 @@
+button,input,textarea,select{font:inherit}
+button,select{font-size:14px}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #62eabb;outline-offset:2px}
+.requests{padding:0;overflow:hidden;margin-bottom:18px}
+.tools,.actions,.pagination{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.tools{padding:17px 21px;justify-content:space-between}
+.tools h2{display:flex;align-items:center;gap:10px}
+#total{color:#b6c8d9;background:#223142;border-radius:7px;padding:4px 8px}
+select,input,textarea{border:1px solid #344659;border-radius:8px;padding:9px 11px;background:#0e1620;color:#ecf2fa;min-width:0}
+.primary{font-weight:600;background:#65e8bc;border:1px solid #65e8bc;color:#082721;padding:9px 14px}
+.primary:hover{background:#8ff5d3}
+table{border-collapse:collapse;width:100%;text-align:left;table-layout:fixed;font-size:14px;line-height:1.45}
+th,td{padding:13px 12px;border-top:1px solid #233140;overflow-wrap:anywhere}
+th:first-child,td:first-child{padding-left:22px}
+th{background:#0e1620;color:#9eb2c7;font:600 11px Segoe UI,sans-serif;letter-spacing:1px;text-transform:uppercase;padding-block:11px}
+th:nth-child(1){width:12%}th:nth-child(2){width:16%}th:nth-child(3){width:20%}th:nth-child(4){width:11%}th:nth-child(6){width:177px}th:last-child{width:51px}
+td{color:#c4d0df}td:first-child,td:nth-child(2){font-weight:600;color:#f0f5fa}
+td small{display:block;margin-top:3px;font:12px Segoe UI,sans-serif}
+tbody tr:hover{background:#16212d}
+.badge{display:inline-flex;gap:6px;align-items:center;font-weight:600;font-size:12px;border-radius:20px;padding:4px 10px}
+.badge:before{content:'';border-radius:50%;background:currentColor;width:6px;height:6px}
+.Free{color:#6fe8be;background:#14352f}
+.Paid{color:#ffcd82;background:#392e20}
+.Unknown{color:#c2cedd;background:#273545}
+.decision-actions{display:flex;gap:7px;flex-wrap:wrap}
+.decision-actions button{font-weight:600;padding:8px 10px;font-size:13px;border-radius:8px}
+.deny{background:#382029;border-color:#79404c;color:#ffadb6}
+.deny:hover{border-color:#ff909d;background:#4a232e}
+.decision-badge{padding:5px 9px;border-radius:7px;font-size:13px;font-weight:600}
+.Approved{color:#70ebc2;background:#14352f;border-color:#285b4b}
+.Denied{color:#ffadb6;background:#382029;border-color:#79404c}
+.pending{background:#18222b;box-shadow:inset 3px 0 #e6b966}
+.pending td:nth-child(2) small{color:#ffce7d;font-weight:600}
+.audit{color:#98aabe;font-size:13px}
+.decision-note{font-size:13px;color:#9db1c6;border-top:1px solid #26394b;line-height:1.5;margin:0;padding:11px 21px}
+#decisionDetails{margin:18px 0;display:grid;grid-template-columns:105px 1fr;gap:10px;font-size:14px;line-height:1.5}
+#decisionDetails dt{color:#9eb3c8}
+#decisionDetails dd{margin:0;overflow-wrap:anywhere}
+#review .actions{justify-content:flex-end}
+#review p{font-size:14px;line-height:1.5}
+#review .Stopped{color:#ffa08d}
+#history{list-style:none;padding:0;font-size:13px;color:#bacbdb;line-height:1.8}
+#decisionNotice{font-size:14px;margin:0;padding:10px 21px;background:#192c39;color:#d6eaff}
+.edit{display:inline-grid;place-items:center;padding:7px;background:transparent;color:#a9bfd5;border-color:transparent}
+.edit svg{width:17px;margin:0}
+.edit:hover{color:#6fe8be}
+.pagination{justify-content:flex-end;padding:10px 20px;border-top:1px solid #233140}
+.pagination button{padding:5px 10px}
+button:disabled{opacity:.45;cursor:default}
+#empty{padding:24px;text-align:center;color:#aebed2}
+dialog{width:min(540px,94vw);border:1px solid #344659;border-radius:16px;background:#111a24;color:inherit;padding:23px}
+dialog::backdrop{background:#02070eca}
+form,label{display:grid;gap:14px}
+label{font-size:14px;gap:6px;color:#c3d2e3}
+form .row{align-items:start}form .row label{flex:1;min-width:0}
+textarea{resize:vertical}
+form p{font-size:13px;margin:0;line-height:1.5}
+form .actions{justify-content:flex-end}
+[hidden]{display:none!important}
+@media(max-width:1020px){th,td{padding:10px 7px}th:first-child,td:first-child{padding-left:14px}th:nth-child(4){width:12%}th:nth-child(6){width:110px}th:last-child{width:42px}.badge{padding:4px 7px}.decision-actions button{flex:1}}
+@media(max-width:840px){
+ .tools{padding:14px}.actions{gap:8px}
+ table,tbody,tr,td{display:block;width:100%}
+ thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ tr{position:relative;display:grid;gap:8px;padding:15px;border-top:1px solid #283849}
+ td,td:first-child{padding:0;border:none}
+ td:nth-child(2){grid-row:1;font-size:16px;padding-right:35px}
+ td:first-child{display:flex;align-items:center;gap:8px;color:#9fb6cd;font-size:13px}
+ td:first-child small{margin:0}
+ td:nth-child(n+3):nth-child(-n+5){display:grid;grid-template-columns:104px 1fr;align-items:start;justify-items:start}
+ td:nth-child(n+3):nth-child(-n+5):before{content:attr(data-label);font-size:12px;color:#98adc4;padding-top:2px}
+ td:nth-child(4) small{grid-column:2}td:last-child{position:absolute;top:10px;right:10px;width:auto}
+ td:nth-child(6){padding-top:6px}
+ .decision-actions button{padding:10px 14px;max-width:170px}
+ .decision-note{padding:12px 15px}
+ form .row{flex-direction:column}form .row label{width:100%}
+}
