@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.codex/sync.cjs\"",
+            "commandWindows": "powershell.exe -NoProfile -NonInteractive -Command \"if ((Get-Command node.exe,git.exe -ErrorAction Ignore | Measure-Object).Count -lt 2) { Set-Item Env:Path ('{0}\\dependencies\\node\\bin;{0}\\dependencies\\native\\git\\cmd;{1}' -f (Get-AppxPackage OpenAI.CodexPrimaryRuntime* | Sort-Object Version -Descending | Select-Object -First 1 -ExpandProperty InstallLocation),[Environment]::GetEnvironmentVariable('Path')) }; node (Join-Path (git rev-parse --show-toplevel) '.codex/sync.cjs')\"",
+            "timeout": 35,
+            "statusMessage": "Checking Agent Dashboard for GitHub updates"
+          }
+        ]
+      }
+    ]
+  }
+}
